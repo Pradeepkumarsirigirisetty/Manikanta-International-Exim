@@ -106,6 +106,8 @@ export function SiteFooter() {
           <span>No tracking cookies are used on this site.</span>
         </div>
         <nav className="footer-legal-links" aria-label="Legal and compliance links">
+          <Link to="/login">Client portal</Link>
+          <Link to="/signup">Create account</Link>
           <Link to="/legal">Company info</Link>
           <Link to="/privacy-policy">Privacy policy</Link>
           <Link to="/trade-terms">Terms &amp; trade disclaimer</Link>

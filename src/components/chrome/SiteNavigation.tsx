@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { site } from '@/content/site';
+import { useAuth } from '@/context/AuthContext';
 
 export function SiteNavigation() {
   const [menuOpen, setMenuOpen] = useState(false);
@@ -11,6 +12,7 @@ export function SiteNavigation() {
   const lockUntilRef = useRef<number>(0);
   const location = useLocation();
   const navigate = useNavigate();
+  const { isAuthenticated } = useAuth();
 
   useEffect(() => {
     const sections = site.nav
@@ -114,8 +116,23 @@ export function SiteNavigation() {
               {item.label}
             </a>
           ))}
+          <Link
+            className="nav-mobile-portal"
+            to={isAuthenticated ? '/dashboard' : '/login'}
+            onClick={() => setMenuOpen(false)}
+          >
+            {isAuthenticated ? 'Dashboard' : 'Client Portal'}
+          </Link>
         </nav>
         <div className="nav-cta">
+          <Link
+            className="button button-outline button-small nav-portal-link"
+            data-magnetic
+            to={isAuthenticated ? '/dashboard' : '/login'}
+            onClick={() => setMenuOpen(false)}
+          >
+            {isAuthenticated ? 'Dashboard' : 'Portal'}
+          </Link>
           <a className="button button-small" data-magnetic href="#enquiry" onClick={(event) => navigateAnchor(event, '#enquiry')}>
             {site.ui.navEnquire} <span aria-hidden="true">↗</span>
           </a>

@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { Route, Routes, useLocation } from 'react-router-dom';
 import { site } from '@/content/site';
+import { AuthProvider } from '@/context/AuthContext';
 import { useAnalytics } from '@/hooks/useAnalytics';
 import { useBodyMotion } from '@/hooks/useBodyMotion';
 import { Cursor } from '@/components/chrome/Cursor';
@@ -17,7 +18,12 @@ import { ProcessSection } from '@/components/sections/ProcessSection';
 import { ProductMarquee } from '@/components/sections/ProductMarquee';
 import { SiteFooter } from '@/components/sections/SiteFooter';
 import { WhySection } from '@/components/sections/WhySection';
+import { AdminPage } from '@/pages/AdminPage';
+import { DashboardPage } from '@/pages/DashboardPage';
 import { AccessibilityPage, LegalInfoPage, PrivacyPolicyPage, TradeTermsPage } from '@/pages/LegalPages';
+import { LoginPage } from '@/pages/LoginPage';
+import { ProfilePage } from '@/pages/ProfilePage';
+import { SignupPage } from '@/pages/SignupPage';
 import { ForbiddenPage, MaintenancePage, NotFoundPage, OfflineBanner, ServerErrorPage } from '@/pages/StatusPages';
 
 function HomePage() {
@@ -86,27 +92,34 @@ export function App() {
   }
 
   return (
-    <ErrorBoundary>
-      <a className="skip-link" href="#main-content">
-        {site.ui.skipToContent}
-      </a>
-      <OfflineBanner />
-      <SiteNavigation />
-      <Routes>
-        <Route path="/" element={<HomePage />} />
-        <Route path="/index.html" element={<HomePage />} />
-        <Route path="/legal" element={<LegalInfoPage />} />
-        <Route path="/privacy-policy" element={<PrivacyPolicyPage />} />
-        <Route path="/terms" element={<TradeTermsPage />} />
-        <Route path="/trade-terms" element={<TradeTermsPage />} />
-        <Route path="/accessibility" element={<AccessibilityPage />} />
-        <Route path="/forbidden" element={<ForbiddenPage />} />
-        <Route path="/500" element={<ServerErrorPage />} />
-        <Route path="/maintenance" element={<MaintenancePage />} />
-        <Route path="*" element={<NotFoundPage />} />
-      </Routes>
-      <SiteFooter />
-      <Cursor />
-    </ErrorBoundary>
+    <AuthProvider>
+      <ErrorBoundary>
+        <a className="skip-link" href="#main-content">
+          {site.ui.skipToContent}
+        </a>
+        <OfflineBanner />
+        <SiteNavigation />
+        <Routes>
+          <Route path="/" element={<HomePage />} />
+          <Route path="/index.html" element={<HomePage />} />
+          <Route path="/login" element={<LoginPage />} />
+          <Route path="/signup" element={<SignupPage />} />
+          <Route path="/dashboard" element={<DashboardPage />} />
+          <Route path="/profile" element={<ProfilePage />} />
+          <Route path="/admin" element={<AdminPage />} />
+          <Route path="/legal" element={<LegalInfoPage />} />
+          <Route path="/privacy-policy" element={<PrivacyPolicyPage />} />
+          <Route path="/terms" element={<TradeTermsPage />} />
+          <Route path="/trade-terms" element={<TradeTermsPage />} />
+          <Route path="/accessibility" element={<AccessibilityPage />} />
+          <Route path="/forbidden" element={<ForbiddenPage />} />
+          <Route path="/500" element={<ServerErrorPage />} />
+          <Route path="/maintenance" element={<MaintenancePage />} />
+          <Route path="*" element={<NotFoundPage />} />
+        </Routes>
+        <SiteFooter />
+        <Cursor />
+      </ErrorBoundary>
+    </AuthProvider>
   );
 }

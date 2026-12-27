@@ -4,13 +4,15 @@ export class ApiClientError extends Error {
   readonly code: ApiErrorCode;
   readonly status?: number;
   readonly userMessage: string;
+  readonly details?: string[];
 
-  constructor(code: ApiErrorCode, userMessage: string, status?: number) {
+  constructor(code: ApiErrorCode, userMessage: string, status?: number, details?: string[]) {
     super(userMessage);
     this.name = 'ApiClientError';
     this.code = code;
     this.status = status;
     this.userMessage = userMessage;
+    this.details = details;
   }
 }
 
@@ -20,11 +22,31 @@ export function getApiBaseUrl(): string {
 }
 
 type RequestOptions = {
-  method?: 'GET' | 'POST';
+  method?: 'GET' | 'POST' | 'PATCH' | 'DELETE';
   body?: unknown;
+  token?: string;
   timeoutMs?: number;
   retries?: number;
+  useServerErrorMessage?: boolean;
 };
+
+type ServerErrorShape = {
+  message?: unknown;
+  errors?: unknown;
+};
+
+async function parseErrorPayload(response: Response): Promise<{ message?: string; details?: string[] }> {
+  try {
+    const parsed = (await response.json()) as ServerErrorShape;
+    const message = typeof parsed.message === 'string' && parsed.message.trim() ? parsed.message.trim() : undefined;
+    const details = Array.isArray(parsed.errors)
+      ? parsed.errors.filter((item): item is string => typeof item === 'string' && item.trim().length > 0)
+      : undefined;
+    return { message, details };
+  } catch {
+    return {};
+  }
+}
 
 export async function apiRequest<T>(path: string, options: RequestOptions = {}): Promise<T> {
   const baseUrl = getApiBaseUrl();
@@ -45,13 +67,20 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
     const timer = window.setTimeout(() => controller.abort(), timeoutMs);
 
     try {
+      const headers: Record<string, string> = {
+        Accept: 'application/json',
+      };
+      if (options.body !== undefined) {
+        headers['Content-Type'] = 'application/json';
+      }
+      if (options.token) {
+        headers.Authorization = `Bearer ${options.token}`;
+      }
+
       const response = await fetch(url, {
         method,
         credentials: 'omit',
-        headers: {
-          Accept: 'application/json',
-          ...(method === 'POST' ? { 'Content-Type': 'application/json' } : {}),
-        },
+        headers,
         body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
         signal: controller.signal,
       });
@@ -60,18 +89,27 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
 
       if (!response.ok) {
         const retryable = method === 'GET' && response.status >= 500 && attempt < maxAttempts;
-        lastError = new ApiClientError(
-          'HTTP_ERROR',
+        const parsedError = options.useServerErrorMessage ? await parseErrorPayload(response) : {};
+        const fallbackMessage =
           response.status === 429
             ? 'Too many requests. Please wait a moment before trying again.'
-            : 'The enquiry service could not process your request right now.',
+            : 'The service could not process your request right now.';
+
+        lastError = new ApiClientError(
+          'HTTP_ERROR',
+          parsedError.message ?? fallbackMessage,
           response.status,
+          parsedError.details,
         );
         if (retryable) {
           await new Promise((resolve) => window.setTimeout(resolve, 250 * attempt));
           continue;
         }
         throw lastError;
+      }
+
+      if (response.status === 204) {
+        return undefined as T;
       }
 
       const data: unknown = await response.json().catch(() => {
@@ -84,9 +122,9 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
         throw error;
       }
       if (error instanceof DOMException && error.name === 'AbortError') {
-        lastError = new ApiClientError('TIMEOUT', 'The request timed out. You can send via email or WhatsApp below.');
+        lastError = new ApiClientError('TIMEOUT', 'The request timed out. Please try again.');
       } else {
-        lastError = new ApiClientError('NETWORK_ERROR', 'Unable to reach the server. You can send via email or WhatsApp below.');
+        lastError = new ApiClientError('NETWORK_ERROR', 'Unable to reach the backend server right now.');
       }
       if (method === 'GET' && attempt < maxAttempts) {
         await new Promise((resolve) => window.setTimeout(resolve, 250 * attempt));
@@ -97,4 +135,56 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
   }
 
   throw lastError ?? new ApiClientError('NETWORK_ERROR', 'Unable to complete the request.');
+}
+
+export async function apiBlobRequest(
+  path: string,
+  options: { token: string; timeoutMs?: number },
+): Promise<{ blob: Blob; filename: string }> {
+  const baseUrl = getApiBaseUrl();
+  if (!baseUrl) {
+    throw new ApiClientError('CONFIG_ERROR', 'Backend API origin is not configured.');
+  }
+
+  const cleanPath = path.startsWith('/') ? path : `/${path}`;
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), options.timeoutMs ?? 15000);
+
+  try {
+    const response = await fetch(`${baseUrl}${cleanPath}`, {
+      method: 'GET',
+      credentials: 'omit',
+      headers: {
+        Accept: 'text/csv, application/json',
+        Authorization: `Bearer ${options.token}`,
+      },
+      signal: controller.signal,
+    });
+    window.clearTimeout(timer);
+
+    if (!response.ok) {
+      const parsedError = await parseErrorPayload(response);
+      throw new ApiClientError(
+        'HTTP_ERROR',
+        parsedError.message ?? 'Unable to export activity logs right now.',
+        response.status,
+        parsedError.details,
+      );
+    }
+
+    const disposition = response.headers.get('Content-Disposition') ?? '';
+    const match = /filename="?([^";]+)"?/i.exec(disposition);
+    const filename = match?.[1] || 'manikanta-exim-activity-audit.csv';
+    const blob = await response.blob();
+    return { blob, filename };
+  } catch (error) {
+    window.clearTimeout(timer);
+    if (error instanceof ApiClientError) {
+      throw error;
+    }
+    if (error instanceof DOMException && error.name === 'AbortError') {
+      throw new ApiClientError('TIMEOUT', 'The CSV export request timed out.');
+    }
+    throw new ApiClientError('NETWORK_ERROR', 'Unable to reach the backend server right now.');
+  }
 }
